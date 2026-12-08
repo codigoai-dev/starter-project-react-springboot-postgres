@@ -18,8 +18,11 @@ import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.function.HandlerFunction;
+import org.springframework.web.servlet.function.RequestPredicates;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerRequest;
@@ -76,22 +79,27 @@ class Pages {
     RouterFunction<ServerResponse> pageRoutes(ApplicationContext context) {
         List<Page> pages = pages(context);
         RouterFunctions.Builder routes = RouterFunctions.route();
-        routes.GET("/robots.txt", request -> text(MediaType.TEXT_PLAIN, site.isPrivate
+        get(routes, "/robots.txt", request -> text(MediaType.TEXT_PLAIN, site.isPrivate
                 ? "User-agent: *\nDisallow: /\n"
                 : "User-agent: *\nDisallow: /api/\nSitemap: " + site.url + "/sitemap.xml\n"));
-        routes.GET("/sitemap.xml", request -> text(MediaType.APPLICATION_XML, sitemap(pages)));
+        get(routes, "/sitemap.xml", request -> text(MediaType.APPLICATION_XML, sitemap(pages)));
         Path welcome = Path.of("welcome.html");
         // The bare-project manual. Delete welcome.html when you build the home page.
         if (Files.exists(welcome)) {
-            routes.GET("/", request -> text(MediaType.TEXT_HTML, read(welcome)));
+            get(routes, "/", request -> text(MediaType.TEXT_HTML, read(welcome)));
         }
         for (Page page : pages) {
-            routes.GET(page.path().replaceAll("\\[(\\w+)\\]", "{$1}"), request -> show(request, page));
+            get(routes, page.path().replaceAll("\\[(\\w+)\\]", "{$1}"), request -> show(request, page));
         }
         // Without this, "/" would fall back to the empty index.html template.
-        routes.GET("/", request -> send(request.servletRequest(), blank(404), null, Map.of()));
-        routes.GET("/index.html", request -> send(request.servletRequest(), blank(404), null, Map.of()));
+        get(routes, "/", request -> send(request.servletRequest(), blank(404), null, Map.of()));
+        get(routes, "/index.html", request -> send(request.servletRequest(), blank(404), null, Map.of()));
         return routes.build();
+    }
+
+    /** A page route also answers HEAD, which link checkers and crawlers use. */
+    private static void get(RouterFunctions.Builder routes, String path, HandlerFunction<ServerResponse> handler) {
+        routes.route(RequestPredicates.methods(HttpMethod.GET, HttpMethod.HEAD).and(RequestPredicates.path(path)), handler);
     }
 
     private String sitemap(List<Page> pages) {
