@@ -28,28 +28,39 @@ class Web implements WebMvcConfigurer {
         }
     }
 
-    /** Refuses changes sent from another website. */
+    /**
+     * Refuses changes sent from another website. The sender must match this request's scheme, host and port,
+     * or the site's public address (which covers a proxy that handles HTTPS in front of the app).
+     */
     @Bean
-    OncePerRequestFilter sameOrigin() {
+    OncePerRequestFilter sameOrigin(Site site) {
         return new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                     throws ServletException, IOException {
                 String origin = request.getHeader("origin");
                 boolean safe = java.util.List.of("GET", "HEAD", "OPTIONS").contains(request.getMethod());
-                if (!safe && origin != null && request.getRequestURI().startsWith("/api/")
-                        && !java.util.Objects.equals(authority(origin), request.getHeader("host"))) {
-                    response.sendError(403);
-                    return;
+                if (!safe && origin != null && request.getRequestURI().startsWith("/api/")) {
+                    String from = originOf(origin);
+                    if (from == null || !(from.equals(originOf(request.getScheme() + "://" + request.getHeader("host")))
+                            || from.equals(originOf(site.url)))) {
+                        response.sendError(403);
+                        return;
+                    }
                 }
                 chain.doFilter(request, response);
             }
         };
     }
 
-    private static String authority(String origin) {
+    /** scheme://host[:port], without a default port; null if it is not an address. */
+    private static String originOf(String address) {
         try {
-            return URI.create(origin).getAuthority();
+            URI uri = URI.create(address);
+            if (uri.getScheme() == null || uri.getHost() == null) return null;
+            int standard = uri.getScheme().equalsIgnoreCase("https") ? 443 : 80;
+            String port = uri.getPort() == -1 || uri.getPort() == standard ? "" : ":" + uri.getPort();
+            return (uri.getScheme() + "://" + uri.getHost() + port).toLowerCase();
         } catch (IllegalArgumentException error) {
             return null;
         }

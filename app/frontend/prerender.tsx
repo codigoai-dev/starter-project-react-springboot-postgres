@@ -1,5 +1,5 @@
 // Runs at the end of `npm run build`: saves the HTML of fixed public pages (no loader, no [params]),
-// so search engines get their content. The Python server puts it into the response.
+// so search engines get their content. The server puts it into the response.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { pages } from '../../generated/features';
